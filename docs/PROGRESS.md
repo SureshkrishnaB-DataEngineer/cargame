@@ -4,30 +4,31 @@ Branch: `feature/asset-upgrade` (created from `main` at `0adeea4`).
 Do NOT push, merge, or modify `main` unless explicitly requested.
 
 ## Done
-- **Phase 1: Audit (no code changes)**
-  - Created branch `feature/asset-upgrade` from `main` (`0adeea4`).
-  - Checked repository assumptions: **no game source code exists** (`package.json`, `vite.config.*`, `tsconfig.json`, `index.html`, `src/`, `InputAdapter`, `createRaceGame()` are all absent). Only `Public/models/` with 162 `.glb` files is present.
-  - Inspected all 162 `.glb` files (size, world `Box3`, triangles, vertices, meshes, materials, textures, wheel nodes, negative scales, extensions, external URIs).
-  - Verified Git tracking (162/162 tracked, 0 over 100 MB, 0 duplicates, 0 non-web files, 0 license files).
-  - Discovered critical blocker: all 50 GLBs in `Public/models/cars/` (25) and `Public/models/Props/` (25) reference missing external texture `Textures/colormap.png`.
-  - Discovered case-sensitivity hazard: `Public/` and `Props/` are capitalized (`vite` expects `public/` unless `publicDir: 'Public'` is configured; GitHub Pages is case-sensitive).
-  - Discovered all 112 `Public/models/roads/*.glb` files use `KHR_materials_unlit` and have off-center X/Z origins (and `roadStraightBridgeMid.glb` has `minY = 0.383`).
-  - Identified wheel nodes on all 29 vehicles (note: `cars/suv.glb` includes extra spare `wheel-back`).
-  - Wrote full report to `docs/ASSET_AUDIT.md`.
+- **Phase 1: Audit (no code changes)** (`203c241`)
+  - Audited all 162 `.glb` files in `Public/models/` (7.18 MB, 89,855 tris), wrote `docs/ASSET_AUDIT.md`.
+- **Phase 2: Asset list and loader**
+  - User confirmed: scaffold Vite + TypeScript + Three.js with `vite`, `typescript`, `three`, `@types/three`; fallback tint for missing `Textures/colormap.png`; keep `Public/` untouched with `publicDir: 'Public'`; convert `roads/*.glb` unlit materials to lit materials at load time.
+  - Created `package.json` (`typecheck`, `dev`, `build`, `preview`), `package-lock.json`, `vite.config.ts` (`base: './'`, `publicDir: 'Public'`), `tsconfig.json`, `.gitignore`, `index.html`, `src/style.css`.
+  - Created `src/input/types.ts` (`InputAdapter` / `RaceInputState`) and `src/game/createRaceGame.ts` (`createRaceGame()` minimal shell).
+  - Created `src/assets/modelManifest.ts` covering all **162** assets with exact case-preserved paths resolved from `import.meta.env.BASE_URL`, believable `targetLength` / `targetHeight` sizing, `yawOffsetRad`, verified `wheelNodeNames` (`cars-suv` excludes spare `wheel-back`), vehicle `stats`, `isKnockable`, `hasExternalColormap`, `unlitSource`, `groundToZero: false` for `roadStraightBridgeMid.glb`, and `fallbackColor`.
+  - Created `src/assets/modelLoader.ts`:
+    - Single `GLTFLoader` + single `LoadingManager` with progress subscription (`loaded` / `total`).
+    - Path-keyed cache + inflight deduplication + `refCount` disposal (calls `tex.image.close()` only when `ImageBitmap`).
+    - Never mutates cached shared materials; clones/converts `KHR_materials_unlit` → `MeshStandardMaterial` / `MeshLambertMaterial` per lighting mode, clones on `tintColor`.
+    - Probes `Textures/colormap.png` once per folder (`Content-Type: image/*` check) and substitutes a 1×1 blank PNG data URI + clean `fallbackColor` standard material when missing, flagging `status: 'missing-texture'` without 50 console 404s. Auto-switches to real texture once uploaded.
+    - Normalizes each model in a `THREE.Group` via `Box3` (optional X/Z centering, grounding `minY = 0` unless `groundToZero: false`, `yawOffsetRad` pivot).
+    - Builds decoupled wheel pivot rigs (steer around `pivot.rotation.y`, spin around `wheel.rotation.x` scaled by wheel radius).
+    - Exports `bakeMirroredGeometryIfNeeded()` for safe negative-scale geometry baking with winding reversal.
+    - Fallback box mesh + logged broken URL on fetch/parse errors.
+  - Created minimal `src/main.ts` boot shell driving the loading bar and smoke-testing `roads-race-car-red` and `cars-race`.
+  - Verified `npm run typecheck` (0 errors) and `npm run build` (2.91s, 162/162 exact-case manifest paths verified in `dist/`).
 
 ## Next
-- Wait for user reply `"go"` and decisions on open questions below before starting **Phase 2: Asset list and loader**.
-- Planned phases after confirmation:
-  1. Phase 2: `src/assets/modelManifest.ts` + `src/assets/modelLoader.ts` (plus Vite/TS/Three.js project scaffold and `InputAdapter` / `createRaceGame()` if user confirms).
-  2. Phase 3: Model inspector (`?inspect=1`) to verify facing, sizes, wheel pivots, and materials.
-  3. Phase 4: Garage & start screen with class tabs, lazy loading, memory-flat swapping.
-  4. Phase 5: Dress smooth `CatmullRomCurve3` track with instanced props, landmarks, knockable cones/boxes, quality toggle, stats panel.
-  5. Phase 6: Modular Circuit (only if requested).
-  6. Phase 7: Final typecheck, build, subpath server check, and full report.
+- Wait for user reply `"go"` to begin **Phase 3: Model inspector (`?inspect=1`)**.
+  - Turntable / labelled grid for all 162 manifest models, ground grid at `y = 0`, bounding box, bright `+Z` arrow, metadata (file, category, W×H×L, verts/tris, status), 0°/90°/180°/-90° yaw buttons showing manifest value.
+  - Capture screenshots and list any models with uncertain facing or scale.
 
-## Open Questions (need user input before Phase 2)
-1. **Missing game codebase:** This repository currently contains only `Public/models/` (no `package.json`, `vite.config.*`, `src/`, `InputAdapter`, or `createRaceGame()`). Should I scaffold a new Vite + TypeScript + Three.js racing game from scratch (keeping clean `InputAdapter` in `src/input/types.ts` and `createRaceGame()` interfaces), or will you upload/push the existing game code first?
-2. **Missing `Textures/colormap.png`:** All 25 `Public/models/cars/*.glb` and all 25 `Public/models/Props/*.glb` reference external `Textures/colormap.png`, which is missing from the repo. Can you upload `colormap.png` into `Public/models/cars/Textures/colormap.png` and `Public/models/Props/Textures/colormap.png` (or one shared location)? If not yet available, should Phase 2 start using the 4 self-contained `Public/models/roads/raceCar*.glb` models temporarily?
-3. **Capitalized `Public/` folder:** Should I keep `Public/` untouched and set `publicDir: 'Public'` in `vite.config.ts` (recommended so original paths stay intact), or do you plan to rename it to `public/`?
-4. **Unlit road/landmark/prop materials:** All 112 `Public/models/roads/*.glb` use `KHR_materials_unlit`. Confirm you want them converted to lit materials (`MeshStandardMaterial` / `MeshLambertMaterial`) so they respond to lights and shadows.
-5. **Licensing:** No license files are included. Confirm source/license terms (models appear to be Kenney Car Kit + Kenney Racing Kit, unverified without license files) and whether you want a `docs/ASSET_LICENSES.md` note.
+## Open Questions / Follow-ups
+- **Missing `Textures/colormap.png`:** Still not uploaded to `Public/models/cars/Textures/` or `Public/models/Props/Textures/`. Fallback tint is active automatically until uploaded.
+- **License confirmation:** No license file is present in the repo (`docs/ASSET_LICENSES.md` optional once confirmed).
+- **Real hardware & browser check:** Runtime loading/rendering in a browser is **not verified** yet — will be verified with screenshots in Phase 3 (`?inspect=1`).
