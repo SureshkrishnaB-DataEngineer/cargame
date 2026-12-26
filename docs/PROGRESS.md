@@ -6,29 +6,26 @@ Do NOT push, merge, or modify `main` unless explicitly requested.
 ## Done
 - **Phase 1: Audit (no code changes)** (`203c241`)
   - Audited all 162 `.glb` files in `Public/models/` (7.18 MB, 89,855 tris), wrote `docs/ASSET_AUDIT.md`.
-- **Phase 2: Asset list and loader**
-  - User confirmed: scaffold Vite + TypeScript + Three.js with `vite`, `typescript`, `three`, `@types/three`; fallback tint for missing `Textures/colormap.png`; keep `Public/` untouched with `publicDir: 'Public'`; convert `roads/*.glb` unlit materials to lit materials at load time.
-  - Created `package.json` (`typecheck`, `dev`, `build`, `preview`), `package-lock.json`, `vite.config.ts` (`base: './'`, `publicDir: 'Public'`), `tsconfig.json`, `.gitignore`, `index.html`, `src/style.css`.
-  - Created `src/input/types.ts` (`InputAdapter` / `RaceInputState`) and `src/game/createRaceGame.ts` (`createRaceGame()` minimal shell).
-  - Created `src/assets/modelManifest.ts` covering all **162** assets with exact case-preserved paths resolved from `import.meta.env.BASE_URL`, believable `targetLength` / `targetHeight` sizing, `yawOffsetRad`, verified `wheelNodeNames` (`cars-suv` excludes spare `wheel-back`), vehicle `stats`, `isKnockable`, `hasExternalColormap`, `unlitSource`, `groundToZero: false` for `roadStraightBridgeMid.glb`, and `fallbackColor`.
-  - Created `src/assets/modelLoader.ts`:
-    - Single `GLTFLoader` + single `LoadingManager` with progress subscription (`loaded` / `total`).
-    - Path-keyed cache + inflight deduplication + `refCount` disposal (calls `tex.image.close()` only when `ImageBitmap`).
-    - Never mutates cached shared materials; clones/converts `KHR_materials_unlit` → `MeshStandardMaterial` / `MeshLambertMaterial` per lighting mode, clones on `tintColor`.
-    - Probes `Textures/colormap.png` once per folder (`Content-Type: image/*` check) and substitutes a 1×1 blank PNG data URI + clean `fallbackColor` standard material when missing, flagging `status: 'missing-texture'` without 50 console 404s. Auto-switches to real texture once uploaded.
-    - Normalizes each model in a `THREE.Group` via `Box3` (optional X/Z centering, grounding `minY = 0` unless `groundToZero: false`, `yawOffsetRad` pivot).
-    - Builds decoupled wheel pivot rigs (steer around `pivot.rotation.y`, spin around `wheel.rotation.x` scaled by wheel radius).
-    - Exports `bakeMirroredGeometryIfNeeded()` for safe negative-scale geometry baking with winding reversal.
-    - Fallback box mesh + logged broken URL on fetch/parse errors.
-  - Created minimal `src/main.ts` boot shell driving the loading bar and smoke-testing `roads-race-car-red` and `cars-race`.
-  - Verified `npm run typecheck` (0 errors) and `npm run build` (2.91s, 162/162 exact-case manifest paths verified in `dist/`).
+- **Phase 2: Asset list and loader** (`29489e2`)
+  - Scaffolded Vite + TypeScript + Three.js (`vite`, `typescript`, `three`, `@types/three`), `publicDir: 'Public'`, `base: './'`.
+  - Created `src/input/types.ts` (`InputAdapter`), `src/game/createRaceGame.ts` (`createRaceGame()`), `src/assets/modelManifest.ts` (162 entries), and `src/assets/modelLoader.ts` (cached, ref-counted, safe disposal, unlit→lit conversion, missing-colormap fallback, wheel pivot rigs).
+- **Phase 3: Model inspector (`?inspect=1`)**
+  - Created `src/inspector/modelInspector.ts` (code-split chunk, 29.1 kB): turntable viewer with `OrbitControls`, category filter + search + prev/next + keyboard arrows (`←`/`→`/`R`), `y = 0` ground grid, bounding box helper, bright cyan `+Z` arrow, yaw buttons (`0°`, `90°`, `180°`, `-90°`) with copyable `"yawOffsetRad"` snippet, lighting preview toggle (`Standard` / `Lambert` / `Original`), turntable & wheel-spin/steer test toggles, and post-render GPU memory readout.
+  - Added inline SVG favicon in `index.html` to eliminate `/favicon.ico` 404 console error.
+  - Added `?inspect=1` link on the boot menu in `src/main.ts`.
+  - Verified in built-in browser at `http://localhost:4173/?inspect=1` across 8 models (`roads-race-car-red`, `cars-race`, `cars-suv`, `cars-kart-oobi`, `roads-overhead`, `roads-grand-stand`, `props-cone`, `roads-fence-straight`). All inspected vehicles faced directly along `+Z`, rested on `y = 0`, and yaw buttons worked cleanly. Zero model/JS console errors.
 
 ## Next
-- Wait for user reply `"go"` to begin **Phase 3: Model inspector (`?inspect=1`)**.
-  - Turntable / labelled grid for all 162 manifest models, ground grid at `y = 0`, bounding box, bright `+Z` arrow, metadata (file, category, W×H×L, verts/tris, status), 0°/90°/180°/-90° yaw buttons showing manifest value.
-  - Capture screenshots and list any models with uncertain facing or scale.
+- Wait for user review of facing/sizing corrections and reply `"go"` to start **Phase 4: Garage and start screen**.
+  - Tabs: Race Cars, Karts, Street & Fun (hide empty ones).
+  - Rotating 3D preview with lazy load + release on switch; verify `renderer.info.memory` stays flat across repeated swaps and across 20 car selections.
+  - Mode selector (Quick Race 3 laps, Time Trial), AI rivals (0–3, player's class by default), Chaos Grid toggle, mute toggle over live track preview.
 
-## Open Questions / Follow-ups
-- **Missing `Textures/colormap.png`:** Still not uploaded to `Public/models/cars/Textures/` or `Public/models/Props/Textures/`. Fallback tint is active automatically until uploaded.
-- **License confirmation:** No license file is present in the repo (`docs/ASSET_LICENSES.md` optional once confirmed).
-- **Real hardware & browser check:** Runtime loading/rendering in a browser is **not verified** yet — will be verified with screenshots in Phase 3 (`?inspect=1`).
+## Models Flagged for Review (Unsure / Watchlist)
+1. **All 50 `cars/` and `Props/` models** show `Missing texture` (`Textures/colormap.png` not yet uploaded; showing fallback tint). Visual detail (windows, lights, stripes, wheel hubs) cannot be verified until `colormap.png` is added.
+2. **All 162 models were NOT visually opened one by one** — 8 representative models across categories were verified in the browser. You can spot-check any others at `?inspect=1&model=<id>`.
+3. **`cars-kart-oobi` (and other karts)** normalize to `1.43 × 1.95 × 2.10 m` because the driver's head sits high — slightly tall relative to `cars-race` (`1.37 m` tall); confirm if you prefer `targetLength: 1.8` or `targetHeight` cap.
+4. **`roads-road-straight-bridge-mid`** has `minY = 0.383` (`groundToZero: false` in manifest) — double-check if it should be grounded or kept elevated for Phase 6.
+5. **`roads-fence-straight` / `roads-fence-curved`** use `alphaMode: BLEND` converted to `alphaTest: 0.45` — visually confirm cutout look matches expectations.
+6. **`roads-billboard-lower`**, **`roads-pits-*`**, **`roads-tent-*`**, **`cars-tractor-*`**, **`cars-delivery-flat`**, **`cars-truck-flat`**, **`cars-garbage-truck`** were not individually screenshotted yet.
+7. **Note on `roads/raceCar*.glb`:** `cars-suv` wheel list shows 4 driving wheels (tailgate spare `wheel-back` excluded as intended). Confirm visually in `?inspect=1&model=cars-suv` with "Test wheels" enabled.
