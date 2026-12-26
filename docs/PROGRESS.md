@@ -8,39 +8,44 @@ Do NOT push, merge, or modify `main` unless explicitly requested.
   - Audited all 162 `.glb` files in `Public/models/` (7.18 MB, 89,855 tris), wrote `docs/ASSET_AUDIT.md`.
 - **Phase 2: Asset list and loader** (`29489e2`)
   - Scaffolded Vite + TypeScript + Three.js (`vite`, `typescript`, `three`, `@types/three`), `publicDir: 'Public'`, `base: './'`.
-  - Created `src/input/types.ts`, `src/assets/modelManifest.ts` (162 entries), `src/assets/modelLoader.ts` (cached, ref-counted, safe disposal, unlit→lit conversion, missing-colormap fallback, wheel rigs).
+  - Created `src/input/types.ts`, `src/assets/modelManifest.ts`, `src/assets/modelLoader.ts`.
 - **Phase 3: Model inspector (`?inspect=1`)** (`bea4410`)
-  - Created `src/inspector/modelInspector.ts` (code-split chunk), inline SVG favicon, verified 8 models across categories in built-in browser.
-- **Phase 4: Garage and start screen**
-  - Created `src/audio/sfx.ts` (Web Audio click/clatter helper with persisted mute state).
-  - Created `src/game/trackCurve.ts` (smooth closed `CatmullRomCurve3` circuit base with tarmac road, runoff shoulders, and start/finish checkered strip; fixed upward CCW ribbon winding caught visually during screenshot review).
-  - Created `src/input/keyboard.ts` (`InputAdapter` implementation for WASD/Arrows/Space/R/P/Esc).
-  - Created `src/garage/garageScreen.ts` (code-split chunk, 12.2 kB):
-    - Live 3D track preview behind uncluttered motorsport HUD.
-    - Class tabs: `Race Cars` (6), `Karts` (5), `Street & Fun` (18) — hides empty tabs automatically.
-    - Lazy rotating 3D car preview on a start-straight turntable pedestal; releases the previous model immediately on switch.
-    - `Quick Race · 3 Laps` / `Time Trial` mode toggle, `AI 0–3` rivals (default same class), `Chaos Grid` toggle mixing all classes, `Sound` mute button, and `Inspector` link.
-    - Built-in `?memtest=1` DOM audit (`window.__runGarageMemoryAudit()`).
-  - Updated `src/game/createRaceGame.ts` so `START RACE` loads **only** the player's car and chosen rivals onto the start grid (with loading bar and basic drivable keyboard controls using `InputAdapter` + `← Garage`).
-  - Updated `src/assets/modelLoader.ts` so transient load failures are not permanently cached.
-  - Verified `npm run typecheck` (0 errors) and `npm run build` (4.58s).
-  - Verified in built-in browser (`http://localhost:4173/` and `http://localhost:4173/?memtest=1`):
-    - **0 console errors.**
-    - Road ribbon, edge lines, dashed center line, checkered start strip, and turntable pedestal render cleanly.
-    - **`returnedToBaseline: true`:** baseline `6 geom / 2 tex / 0 cached / 0 refs` → 12 swaps across 3 cars (`max 17 geom / 2 tex`, end `12 geom / 2 tex`) → 20 distinct car selections (`max 13 geom / 2 tex`) → after release **`6 geom / 2 tex / 0 cached / 0 refs`**.
+  - Created `src/inspector/modelInspector.ts` + inline SVG favicon, verified 8 models in built-in browser.
+- **Phase 4: Garage and start screen** (`575944f`)
+  - Created `src/audio/sfx.ts`, `src/game/trackCurve.ts`, `src/input/keyboard.ts`, `src/garage/garageScreen.ts`.
+  - Verified `returnedToBaseline: true` across 12 same-car swaps and 20 distinct cars (`6 geom / 2 tex → baseline`).
+- **Phase 5: Dress the track**
+  - Created `src/game/rng.ts` (deterministic Mulberry32 PRNG).
+  - Created `src/input/touch.ts` (responsive touch `InputAdapter` + `combineInputAdapters`).
+  - Upgraded `src/game/trackCurve.ts` with seeded asphalt noise (fixed diagonal dots), subtle mowed grass stripes, curvature sampling, and fast point projection.
+  - Created `src/game/trackDressing.ts`:
+    - Start & paddock: `overheadLights` arch exactly spanning road + shoulders (`castShadow`), covered & open grandstands facing road (`castShadow`), pit wall (`barrierWall`), pit garages & tents behind pit wall, banner towers, checkered/team flags.
+    - Corners & chicanes: alternating red/white barriers, flat horizontally-stacked `debris-tire` stacks behind barriers, crisp yellow/black procedural chevron turn boards, marshall flags, apex & flat cones.
+    - Infield & perimeter: evenly spaced light towers, `TANKCO.` billboards on straights, seeded tree clusters (scale `0.85–1.20`) well clear of all tarmac & paddock zones.
+    - Batching: static props merged by material signature inside 4 spatial track sections (using `mergeGeometries`) so off-screen sections frustum-cull and draw calls stay far under `150`.
+    - Knockables: `props-cone`, `props-cone-flat`, `props-box` (23 total) inside `THREE.InstancedMesh` pools with sphere trigger, sideways push + hop/tumble, soft Web Audio clatter, generous bounding sphere so moved cones are never culled, and reset on restart.
+  - Upgraded `src/game/createRaceGame.ts`:
+    - Full playable loop: 3-lap `Quick Race` & `Time Trial` with checkpoint-validated lap counting, AI rivals following spline with corner braking & wheel spin/steering, soft bumper & barrier collisions, off-track grass drag, finish overlay.
+    - Exact DPR policy: Low `1.0`, High `1.25` on touch & ≥1080p, `1.5` max on smaller non-touch viewports.
+    - `Low` / `High` quality toggle (shadows, prop density `201` vs `326`, DPR) with sensible per-device default.
+    - Toggleable stats panel (FPS, draw calls, triangles, geometries, textures, props, quality/DPR).
+    - `visibilitychange` pause preventing car/lap-timer jumps on tab return.
+    - Optional `?shot=start|corner|farside&stats=1` deterministic viewpoints.
+  - Fixed global `[hidden] { display: none !important; }` in `src/style.css` (caught by browser screenshot review — prevented `.finish-overlay` from rendering on initial load).
+  - Verified `npm run typecheck` (0 errors) and `npm run build` (5.06s).
+  - **Measured download size:** `0.37 MB` track GLBs (25 files) + `0.40 MB` for 4 race cars = **`0.77 MB` typical** (`1.32 MB` worst-case heavy cars) vs **15.00 MB** budget.
+  - **Verified in built-in browser (`http://localhost:4173`, 0 console errors):**
+    - Start line (`Low`): `84 / 150` draw calls, `25,186 / 150k` tris, `201` props (`23` knock), `6` software fps.
+    - Start line (`High`, shadows ON): `90 / 150` draw calls, `36,870 / 150k` tris, `326` props (`23` knock), `3` software fps.
+    - Corner (`Low`): `91 / 150` draw calls, `26,234 / 150k` tris, `9` software fps.
+    - Far side (`Low`): `28 / 150` draw calls, `16,396 / 150k` tris, `11` software fps.
+    - Far side (`High`, shadows ON): `30 / 150` draw calls, `24,394 / 150k` tris, `7` software fps.
+  - **Not verified:** Real laptop (AMD Radeon, 512 MB VRAM) and mid-range phone FPS; live audio playback & physical touch device controls.
 
 ## Next
-- Wait for user reply `"go"` to start **Phase 5: Dress the track**.
-  - Dress the smooth `CatmullRomCurve3` spline with landmarks (start arch over spawn line, grandstands facing road, pit garages/tents behind pit wall, flags, billboards), corner/chicane props (barriers, tire stacks, chevron/turn boards, apex/flat cones), infield/perimeter props (light towers, seeded tree clusters 0.85–1.2×), and knockable cones/boxes via instanced matrices.
-  - Batch repeated props with `THREE.InstancedMesh` partitioned by track section for frustum culling.
-  - Shadows limited to cars, start arch, and grandstands.
-  - Quality toggle (`Low` / `High` with sensible per-device defaults and exact pixel ratio caps: Low `1.0`, High `1.25` on ≥1080p & touch, `1.5` max on smaller non-touch viewports).
-  - Stats panel toggle (fps, draw calls, triangles, geometries, textures).
-  - `visibilitychange` pause so car and lap timer never jump.
-  - Clean asphalt grain (replace diagonal modulo dots in `trackCurve.ts`).
-  - Full racing loop: laps (3-lap Quick Race / Time Trial), AI rivals, touch controls (`InputAdapter`), race finish screen, proper track disposal on restart.
-  - Deliver screenshots at start line, corner, far side + measured numbers vs targets.
+- Wait for user reply:
+  - Ask whether they want **Phase 6: Modular Circuit** (second track built from `Public/models/roads/road*.glb` tiles) OR skip straight to **Phase 7: Final check and report** (typecheck, build, subpath `/subpath-test/` verification, full audit table, Windows PowerShell 5.1 commands).
 
 ## Open Questions / Follow-ups
 - **Missing `Textures/colormap.png`:** Still not uploaded (`cars/` and `Props/` display clean fallback tint automatically until uploaded).
-- **Phase 3 watchlist:** Kart height (`1.95 m` at `2.1 m` length due to driver head) still awaiting user preference.
+- **Phase 6 option:** Do you want the optional second Modular Circuit track using your `roads/road*.glb` tiles, or go straight to Phase 7 final check & report?
