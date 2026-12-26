@@ -444,9 +444,7 @@ class ModelLoaderService {
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         console.error(`[modelLoader] Failed to load model: ${entry.url}`, err);
-        const fallback = this.buildFallbackCacheEntry(entry, msg);
-        this.cache.set(entry.url, fallback);
-        return fallback;
+        return this.buildFallbackCacheEntry(entry, msg);
       } finally {
         this.inflight.delete(entry.url);
       }

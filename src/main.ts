@@ -1,7 +1,6 @@
 import './style.css';
-import { MODEL_MANIFEST } from './assets/modelManifest';
-import { modelLoader } from './assets/modelLoader';
-import { createRaceGame } from './game/createRaceGame';
+import { createRaceGame, type RaceGameHandle } from './game/createRaceGame';
+import type { RaceLaunchConfig } from './garage/garageScreen';
 
 const app = document.getElementById('app');
 if (!app) {
@@ -15,47 +14,33 @@ if (params.get('inspect') === '1') {
     mountModelInspector(app);
   });
 } else {
-  const game = createRaceGame(app);
-  game.start();
+  let unmountGarage: (() => void) | null = null;
+  let activeGame: RaceGameHandle | null = null;
 
-  app.innerHTML = `
-    <div class="boot-status">
-      <h1>Car Game — Asset Loader Ready</h1>
-      <div class="boot-progress"><div id="bar"></div></div>
-      <div class="boot-meta" id="meta">Manifest loaded: ${MODEL_MANIFEST.length} models</div>
-      <a class="boot-link" href="?inspect=1">Open Model Inspector (?inspect=1)</a>
-    </div>
-  `;
-
-  const bar = document.getElementById('bar');
-  const meta = document.getElementById('meta');
-
-  const unsubscribe = modelLoader.onProgress(({ loaded, total }) => {
-    if (bar && total > 0) {
-      bar.style.width = `${Math.min(100, Math.round((loaded / total) * 100))}%`;
+  const showGarage = async (): Promise<void> => {
+    if (activeGame) {
+      activeGame.dispose();
+      activeGame = null;
     }
-    if (meta) {
-      meta.textContent = `Loaded ${loaded} / ${total} resource(s)`;
-    }
-  });
+    const { mountGarageScreen } = await import('./garage/garageScreen');
+    unmountGarage = mountGarageScreen(app, {
+      onStartRace: (config: RaceLaunchConfig) => {
+        if (unmountGarage) {
+          unmountGarage();
+          unmountGarage = null;
+        }
+        activeGame = createRaceGame(app, {
+          mode: config.mode,
+          playerVehicleId: config.playerVehicleId,
+          aiVehicleIds: config.aiVehicleIds,
+          onExitToGarage: () => {
+            void showGarage();
+          },
+        });
+        activeGame.start();
+      },
+    });
+  };
 
-  void (async () => {
-    try {
-      const [raceCar, formulaCar] = await Promise.all([
-        modelLoader.acquire('roads-race-car-red'),
-        modelLoader.acquire('cars-race'),
-      ]);
-      if (meta) {
-        meta.textContent =
-          `Manifest: ${MODEL_MANIFEST.length} models | ` +
-          `raceCarRed: ${raceCar.status} (${raceCar.wheelRig?.wheels.length ?? 0} wheels) | ` +
-          `race: ${formulaCar.status} (${formulaCar.wheelRig?.wheels.length ?? 0} wheels)`;
-      }
-      if (bar) bar.style.width = '100%';
-      raceCar.release();
-      formulaCar.release();
-    } finally {
-      unsubscribe();
-    }
-  })();
+  void showGarage();
 }
